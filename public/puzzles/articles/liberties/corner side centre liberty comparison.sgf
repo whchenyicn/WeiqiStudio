@@ -1,0 +1,4 @@
+(;GM[1]FF[4]CA[UTF-8]AP[CGoban:3]ST[2]
+RU[Japanese]SZ[9]KM[0.00]
+PW[White]PB[Black]AB[aa][ea][ee]TR[ba][da][fa][ab][eb][ed][de][fe][ef]C[TYPE: ILLUSTRATION
+DESCRIPTION: A single stone has 2 liberties in the corner, 3 liberties on the side, and 4 liberties in the centre. Triangles mark the liberties.])

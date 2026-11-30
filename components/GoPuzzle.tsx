@@ -1,9 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
+import type { ArticlePuzzle } from '@/lib/articlePuzzles'
+import { KnowledgeCheck } from './KnowledgeCheck'
 import { applyMove } from '@/lib/goBoard'
 import {
   getPuzzleById,
+  getAutoViewport,
   getPuzzlePosition,
   getPuzzleSteps,
   getPuzzleViewport,
@@ -14,6 +17,7 @@ import {
   type BoardViewport,
   type GoPuzzleData,
   type ParsedSgfNode,
+  type ParsedSgfPuzzle,
   type PuzzleStone,
   type SgfMarkup,
   type StoneColor,
@@ -123,6 +127,14 @@ function PuzzleMarkupSvg({
     return <polygon points={points} fill="none" stroke={color} strokeWidth={markupStrokeWidth} strokeLinejoin="round" pointerEvents="none" />
   }
 
+  if (markup.type === 'square') {
+    const size = gridSpacing * 0.42
+    return (
+      <rect x={cx - size / 2} y={cy - size / 2} width={size} height={size}
+        fill="none" stroke={color} strokeWidth={markupStrokeWidth} strokeLinejoin="round" pointerEvents="none" />
+    )
+  }
+
   return (
     <text
       x={cx}
@@ -139,14 +151,21 @@ function PuzzleMarkupSvg({
   )
 }
 
-function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
+function PuzzleBoard({ puzzle, displayPosition, displayViewport }: {
+  puzzle: GoPuzzleData
+  displayPosition?: ParsedSgfPuzzle
+  displayViewport?: BoardViewport
+}) {
   const isSgfPuzzle = Boolean(puzzle.sgf || puzzle.sgfPath)
   const [sgfSource, setSgfSource] = useState<string | null>(puzzle.sgf ?? null)
   const [sgfLoadError, setSgfLoadError] = useState<string | null>(null)
-  const position = useMemo(() => getPuzzlePosition(puzzle, sgfSource), [puzzle, sgfSource])
-  const viewport = useMemo(() => getPuzzleViewport(puzzle, position, sgfSource), [position, puzzle, sgfSource])
+  const position = useMemo(() => displayPosition ?? getPuzzlePosition(puzzle, sgfSource), [displayPosition, puzzle, sgfSource])
+  const viewport = useMemo(
+    () => displayViewport ?? (displayPosition ? getAutoViewport(displayPosition) : getPuzzleViewport(puzzle, position, sgfSource)),
+    [displayViewport, displayPosition, position, puzzle, sgfSource],
+  )
   const legacySteps = useMemo(() => getPuzzleSteps(puzzle, sgfSource), [puzzle, sgfSource])
-  const validationErrors = useMemo(() => validatePuzzleDefinition(puzzle, sgfSource), [puzzle, sgfSource])
+  const validationErrors = useMemo(() => displayPosition ? [] : validatePuzzleDefinition(puzzle, sgfSource), [displayPosition, puzzle, sgfSource])
   const [selectedPoint, setSelectedPoint] = useState<BoardPoint | null>(null)
   const [hoveredPoint, setHoveredPoint] = useState<BoardPoint | null>(null)
   const [result, setResult] = useState<PuzzleResult>(null)
@@ -167,7 +186,7 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
     isSgfPuzzle ? availableSgfMoves.length > 0 : Boolean(currentLegacyStep)
   )
   const isMarkupPreview = isSgfPuzzle && !isLoadingSgf && position.allMoves.length === 0 && position.markup.length > 0
-  const canPreview = isLearnerTurn || isMarkupPreview
+  const canPreview = !displayPosition && (isLearnerTurn || isMarkupPreview)
   const previewStone = useMemo(() => {
     if (!canPreview || !hoveredPoint || !isPointInViewport(hoveredPoint, viewport)) return null
 
@@ -176,19 +195,19 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
     return applyMove(boardStones, move, position.boardSize).ok ? move : null
   }, [boardStones, canPreview, hoveredPoint, position.boardSize, position.toPlay, viewport])
   const stonesInView = useMemo(() => {
-    return boardStones.filter((stone) => isPointInViewport(stone, viewport))
-  }, [boardStones, viewport])
+    return (displayPosition?.stones ?? boardStones).filter((stone) => isPointInViewport(stone, viewport))
+  }, [displayPosition, boardStones, viewport])
   const markupInView = useMemo(
     () => position.markup.filter((markup) => isPointInViewport(markup, viewport)),
     [position.markup, viewport],
   )
   const stoneMap = useMemo(() => {
-    return new Map(boardStones.map((stone) => [pointKey(stone), stone]))
-  }, [boardStones])
+    return new Map((displayPosition?.stones ?? boardStones).map((stone) => [pointKey(stone), stone]))
+  }, [displayPosition, boardStones])
   const points = useMemo(() => getViewportPoints(viewport), [viewport])
   const boardWidth = boardPadding * 2 + (viewport.width - 1) * gridSpacing
   const boardHeight = boardPadding * 2 + (viewport.height - 1) * gridSpacing
-  const shadowFilterId = `stone-shadow-${puzzle.id}`
+  const shadowFilterId = useId()
 
   useEffect(() => {
     if (!puzzle.sgfPath) {
@@ -443,7 +462,7 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
         <svg
           viewBox={`0 0 ${boardWidth} ${boardHeight}`}
           className="block h-auto w-full"
-          role="group"
+          role={displayPosition ? 'img' : 'group'}
           aria-label={`${puzzle.title} puzzle board`}
           onPointerLeave={() => setHoveredPoint(null)}
         >
@@ -539,7 +558,7 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
             />
           ) : null}
 
-          {points.map((point) => {
+          {!displayPosition && points.map((point) => {
             const stone = stoneMap.get(pointKey(point))
             const canPlay = !stone && isLearnerTurn
             const expectedSolutions = isSgfPuzzle
@@ -579,6 +598,8 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
         </svg>
       </div>
 
+      {!displayPosition && (
+        <>
       <div
         className={`mt-5 rounded-2xl border px-4 py-3 text-sm leading-6 ${
           result === 'correct' || result === 'complete'
@@ -604,7 +625,52 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
           {isComplete ? 'Puzzle complete' : `${getStoneName(position.toPlay)} to play · ${currentStepLabel}`}
         </p>
       </div>
+        </>
+      )}
     </div>
+  )
+}
+
+export function ArticleGoPuzzle({ example }: { example: ArticlePuzzle }) {
+  if (example.kind === 'mcq') {
+    return (
+      <KnowledgeCheck example={example}>
+        <PuzzleBoard puzzle={example.puzzle} displayPosition={example.position} />
+      </KnowledgeCheck>
+    )
+  }
+  if (example.kind === 'diagram') return <ArticleDiagram example={example} />
+
+  return (
+    <figure className="my-8 rounded-2xl border border-stone-200 bg-stone-50 p-4 sm:p-6">
+      <PuzzleBoard puzzle={example.puzzle} />
+    </figure>
+  )
+}
+
+function ArticleDiagram({ example }: { example: Extract<ArticlePuzzle, { kind: 'diagram' }> }) {
+  const [index, setIndex] = useState(0)
+  const { frames, position, puzzle } = example
+  const viewport = useMemo(() => getAutoViewport({
+    ...position,
+    stones: frames.flatMap(frame => frame.stones),
+    markup: frames.flatMap(frame => frame.markup),
+  }), [frames, position])
+  const lastIndex = frames.length - 1
+  const controlClass = 'min-h-11 rounded-lg border border-stone-300 bg-white px-3 font-semibold enabled:hover:border-emerald-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800'
+
+  return (
+    <figure className="my-8 rounded-2xl border border-stone-200 bg-stone-50 p-4 sm:p-6">
+      <PuzzleBoard puzzle={puzzle} displayPosition={frames[index]} displayViewport={viewport} />
+      {lastIndex > 0 && (
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm text-stone-700">
+          <button type="button" className={controlClass} disabled={index === 0} onClick={() => setIndex(i => i - 1)}>Back</button>
+          <span role="status">Step {index + 1} of {frames.length}</span>
+          <button type="button" className={controlClass} disabled={index === lastIndex} onClick={() => setIndex(i => i + 1)}>Next step</button>
+        </div>
+      )}
+      {puzzle.description && <figcaption className="mt-3 text-center text-sm text-stone-600">{puzzle.description}</figcaption>}
+    </figure>
   )
 }
 

@@ -1,0 +1,8 @@
+(;GM[1]FF[4]CA[UTF-8]AP[CGoban:3]ST[2]
+RU[Japanese]SZ[13]KM[0.00]
+PW[White]PB[Black]
+;B[gg]
+;AW[gf][fg]C[TYPE: MCQ
+QUESTION: How many liberties does the black group have?
+OPTIONS: 2,3,4
+ANSWER: 2])

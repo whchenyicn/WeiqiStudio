@@ -41,7 +41,7 @@ export type SgfLabel = BoardPoint & {
   text: string
 }
 
-export type SgfMarkup = SgfTriangle | SgfLabel
+export type SgfMarkup = SgfTriangle | SgfLabel | (BoardPoint & { type: 'square' })
 
 export type ParsedSgfNode = {
   move?: ParsedSgfMove
@@ -395,11 +395,11 @@ export function pointKey(point: BoardPoint) {
   return `${point.x}-${point.y}`
 }
 
-function sgfColorToStoneColor(color: string): StoneColor {
+export function sgfColorToStoneColor(color: string): StoneColor {
   return color === 'W' ? 'white' : 'black'
 }
 
-function sgfPointToBoardPoint(value: string): BoardPoint {
+export function sgfPointToBoardPoint(value: string): BoardPoint {
   return {
     x: value.charCodeAt(0) - 97,
     y: value.charCodeAt(1) - 97,
@@ -413,7 +413,7 @@ type RawSgfNode = {
   children: RawSgfNode[]
 }
 
-function parseSgfCollection(sgf: string): RawSgfNode {
+export function parseSgfCollection(sgf: string): RawSgfNode {
   let cursor = 0
 
   function skipWhitespace() {
@@ -509,7 +509,7 @@ function parseSgfCollection(sgf: string): RawSgfNode {
   return readGameTree()
 }
 
-function getNodeMove(node: RawSgfNode): ParsedSgfMove | undefined {
+export function getNodeMove(node: RawSgfNode): ParsedSgfMove | undefined {
   const color = node.properties.B?.[0] !== undefined ? 'B' : node.properties.W?.[0] !== undefined ? 'W' : null
   if (!color) return undefined
 
@@ -522,7 +522,7 @@ function getNodeMove(node: RawSgfNode): ParsedSgfMove | undefined {
   }
 }
 
-function getNodeMarkup(node: RawSgfNode): SgfMarkup[] {
+export function getNodeMarkup(node: RawSgfNode): SgfMarkup[] {
   const triangles: SgfTriangle[] = (node.properties.TR ?? [])
     .filter((value) => /^[a-z]{2}$/.test(value))
     .map((value) => ({ ...sgfPointToBoardPoint(value), type: 'triangle' as const }))
@@ -531,7 +531,11 @@ function getNodeMarkup(node: RawSgfNode): SgfMarkup[] {
     return [{ ...sgfPointToBoardPoint(value.slice(0, 2)), type: 'label' as const, text: value.slice(3) }]
   })
 
-  return [...triangles, ...labels]
+  const squares = (node.properties.SQ ?? [])
+    .filter((value) => /^[a-z]{2}$/.test(value))
+    .map((value) => ({ ...sgfPointToBoardPoint(value), type: 'square' as const }))
+
+  return [...triangles, ...labels, ...squares]
 }
 
 function convertSgfNode(node: RawSgfNode): ParsedSgfNode {

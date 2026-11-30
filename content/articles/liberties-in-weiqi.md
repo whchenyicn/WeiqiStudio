@@ -29,11 +29,7 @@ Think of a liberty as a stone's breathing space.
 
 As long as a stone has at least one liberty, it remains on the board.
 
-> **Future Diagram**
->
-> A single black stone with its four liberties highlighted.
->
-> Caption: "A stone's liberties are the empty intersections directly beside it."
+{{puzzle:articles/liberties/liiberties of a stone}}
 
 ## How Many Liberties Does One Stone Have?
 
@@ -53,13 +49,7 @@ A stone in the corner has only two liberties.
 
 This is one reason why corners play differently from the center.
 
-> **Future Diagram**
->
-> Three stones:
->
-> - Corner (2 liberties)
-> - Side (3 liberties)
-> - Center (4 liberties)
+{{puzzle:articles/liberties/corner side centre liberty comparison}}
 
 ## What Happens When Liberties Disappear?
 
@@ -71,9 +61,9 @@ This is the only way stones are removed during a game.
 
 Understanding this simple rule explains why players connect stones, defend weak groups, and fight for space.
 
-> **Future Diagram**
->
-> A stone gradually losing four liberties until it is captured.
+{{puzzle:articles/liberties/liberty of stone surrounded by white}}
+
+{{puzzle:articles/liberties/stone liberty decreasing one by one}}
 
 ## Connected Stones Share Liberties
 
@@ -89,9 +79,9 @@ For example, two connected stones usually have more shared liberties than two is
 
 As your groups become larger, managing their shared liberties becomes one of the most important strategic skills in the game.
 
-> **Future Diagram**
->
-> Two connected stones with shared liberties highlighted.
+{{puzzle:articles/liberties/liiberties of 2 stones}}
+
+{{puzzle:articles/liberties/liiberties of 3 stone}}
 
 ## Diagonal Stones Are Not Connected
 
@@ -107,12 +97,7 @@ Remember this simple rule:
 
 Horizontal and vertical connections count. Diagonal connections do not.
 
-> **Future Diagram**
->
-> Compare:
->
-> - Connected stones
-> - Diagonally separated stones
+{{puzzle:articles/liberties/diagonal vs connected}}
 
 ## Why Liberties Matter
 

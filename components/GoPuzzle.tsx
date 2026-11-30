@@ -151,10 +151,11 @@ function PuzzleMarkupSvg({
   )
 }
 
-function PuzzleBoard({ puzzle, displayPosition, displayViewport }: {
+function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges = false }: {
   puzzle: GoPuzzleData
   displayPosition?: ParsedSgfPuzzle
   displayViewport?: BoardViewport
+  showCropEdges?: boolean
 }) {
   const isSgfPuzzle = Boolean(puzzle.sgf || puzzle.sgfPath)
   const [sgfSource, setSgfSource] = useState<string | null>(puzzle.sgf ?? null)
@@ -207,6 +208,12 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport }: {
   const points = useMemo(() => getViewportPoints(viewport), [viewport])
   const boardWidth = boardPadding * 2 + (viewport.width - 1) * gridSpacing
   const boardHeight = boardPadding * 2 + (viewport.height - 1) * gridSpacing
+  // Cropped grid lines continue into the padding. Real edges end at their last intersection.
+  const cropExtension = showCropEdges ? gridSpacing / 2 : 0
+  const gridLeft = boardPadding - (viewport.xStart > 0 ? cropExtension : 0)
+  const gridRight = boardWidth - boardPadding + (viewport.xStart + viewport.width < position.boardSize ? cropExtension : 0)
+  const gridTop = boardPadding - (viewport.yStart > 0 ? cropExtension : 0)
+  const gridBottom = boardHeight - boardPadding + (viewport.yStart + viewport.height < position.boardSize ? cropExtension : 0)
   const shadowFilterId = useId()
 
   useEffect(() => {
@@ -479,9 +486,9 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport }: {
             return (
               <line
                 key={`row-${index}`}
-                x1={boardPadding}
+                x1={gridLeft}
                 y1={y}
-                x2={boardWidth - boardPadding}
+                x2={gridRight}
                 y2={y}
                 stroke="#6f5f42"
                 strokeWidth="1.15"
@@ -496,9 +503,9 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport }: {
               <line
                 key={`column-${index}`}
                 x1={x}
-                y1={boardPadding}
+                y1={gridTop}
                 x2={x}
-                y2={boardHeight - boardPadding}
+                y2={gridBottom}
                 stroke="#6f5f42"
                 strokeWidth="1.15"
                 opacity="0.72"
@@ -643,7 +650,7 @@ export function ArticleGoPuzzle({ example }: { example: ArticlePuzzle }) {
 
   return (
     <figure className="my-8 rounded-2xl border border-stone-200 bg-stone-50 p-4 sm:p-6">
-      <PuzzleBoard puzzle={example.puzzle} />
+      <PuzzleBoard puzzle={example.puzzle} showCropEdges />
     </figure>
   )
 }

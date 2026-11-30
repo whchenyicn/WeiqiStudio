@@ -57,20 +57,23 @@ export function interpretArticlePuzzle(id: string, sgf: string): ArticlePuzzle {
 
   const annotation = annotated[0]
   const type = annotation?.fields.get('TYPE')?.toUpperCase()
-  if (annotation && type !== 'MCQ' && type !== 'ILLUSTRATION' && type !== 'DIAGRAM') {
-    throw new Error('Expected TYPE: MCQ, ILLUSTRATION, or DIAGRAM.')
+  if (annotation && type !== 'MCQ' && type !== 'ILLUSTRATION' && type !== 'DIAGRAM' && type !== 'MOVE PUZZLE') {
+    throw new Error('Expected TYPE: MCQ, ILLUSTRATION, DIAGRAM, or MOVE PUZZLE.')
   }
   const description = annotation?.fields.get('DESCRIPTION') ?? ''
   const puzzle: GoPuzzleData = {
     id, title: annotation ? 'Weiqi example' : 'Weiqi practice',
     description, boardSize: initial.boardSize, toPlay: initial.toPlay,
-    objective: 'Find the next move.', difficulty: 'Beginner', stones: [], solutions: [],
+    objective: type === 'MOVE PUZZLE' && description ? description : 'Find the next move.',
+    difficulty: 'Beginner', stones: [], solutions: [],
     successMessage: 'Correct. You completed the sequence.',
     failureMessage: 'That move is not part of the sequence. Try again.',
     lessonNote: 'Read the board and choose a move.',
   }
 
-  if (!annotation && initial.allMoves.length) {
+  if (type === 'MOVE PUZZLE' || (!annotation && initial.allMoves.length)) {
+    if (annotation && annotation.nodes.length !== 1) throw new Error('Put the move puzzle comment on the root node.')
+    if (!initial.allMoves.length) throw new Error('A move puzzle needs a recorded solution.')
     const movePuzzle = { ...puzzle, sgf }
     const errors = validatePuzzleDefinition(movePuzzle, sgf)
     if (errors.length) throw new Error(errors.join(' '))

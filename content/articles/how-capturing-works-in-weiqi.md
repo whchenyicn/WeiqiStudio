@@ -37,11 +37,7 @@ Capturing is not about jumping over stones or attacking from a distance.
 
 It is simply the result of removing every liberty.
 
-> **Future Diagram**
->
-> A single stone losing liberties one by one until it is captured.
->
-> Caption: "A stone is captured when it has no liberties left."
+{{puzzle:articles/liberties/stone liberty decreasing one by one}}
 
 ## Capturing a Single Stone
 
@@ -53,9 +49,13 @@ Practicing single-stone captures helps you understand the relationship between l
 
 As you become more experienced, you'll naturally begin capturing larger groups.
 
-> **Future Diagram**
->
-> A single black stone completely surrounded by white stones.
+{{puzzle:articles/capturing/capture-single-stone}}
+
+At the side or in the corner, the edge of the board leaves a stone with fewer possible liberties. Try both positions below.
+
+{{puzzle:articles/capturing/capture-stone-on-side}}
+
+{{puzzle:articles/capturing/capture-stone-in-corner}}
 
 ## Capturing a Group
 
@@ -71,9 +71,11 @@ Likewise, a large group with many liberties can be extremely difficult to captur
 
 This is why strong players constantly pay attention to the liberties of entire groups rather than individual stones.
 
-> **Future Diagram**
->
-> A connected group being surrounded and captured.
+{{puzzle:articles/capturing/two-stone-capture-demonstration}}
+
+Now try capturing a connected group yourself.
+
+{{puzzle:articles/capturing/capture-two-stone-group}}
 
 ## Captured Stones Are Removed
 
@@ -121,9 +123,9 @@ You might:
 
 Finding these escape moves is one of the most enjoyable parts of Weiqi.
 
-> **Future Diagram**
->
-> A stone escaping by creating an extra liberty.
+In the example below, the original black stone was one move away from capture. Extending gives the group more breathing room.
+
+{{puzzle:articles/capturing/escape-by-extending}}
 
 ## Capturing Changes the Whole Board
 

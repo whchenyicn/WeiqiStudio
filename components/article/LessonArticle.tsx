@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { advertisingEnabled } from '@/lib/advertising'
 import type { ArticleMeta } from '@/lib/articles'
 
 type LessonHeroProps = {
@@ -44,6 +45,8 @@ export function LessonHero({ title, description, category, date, readingTime }: 
 }
 
 export function AdPlaceholder({ compact = false }: { compact?: boolean }) {
+  if (!advertisingEnabled) return null
+
   return (
     <div className={`rounded-2xl border border-dashed border-stone-300 bg-stone-50/70 text-center ${compact ? 'px-4 py-8' : 'px-5 py-7'}`}>
       <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-400">Advertisement</p>

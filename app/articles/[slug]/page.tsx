@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { advertisingEnabled } from '@/lib/advertising'
 import { getAllArticles, getArticleBySlug } from '@/lib/articles'
 import { AdPlaceholder, LessonHero, LessonSidebar } from '@/components/article/LessonArticle'
 import styles from '@/components/article/ArticleContent.module.css'
@@ -189,7 +190,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
       <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-12 lg:px-10">
         <div className="min-w-0">
           <AdPlaceholder />
-          <article className="mt-8 rounded-[1.75rem] bg-white px-6 py-8 shadow-[0_16px_50px_-40px_rgba(28,25,23,0.5)] ring-1 ring-stone-900/[0.05] sm:px-10 sm:py-12 lg:px-12">
+          <article className={`rounded-[1.75rem] bg-white px-6 py-8 shadow-[0_16px_50px_-40px_rgba(28,25,23,0.5)] ring-1 ring-stone-900/[0.05] sm:px-10 sm:py-12 lg:px-12${advertisingEnabled ? ' mt-8' : ''}`}>
             {article.contentBlocks.map((block, index) => block.kind === 'puzzle'
               ? <ArticleGoPuzzle key={index} example={block.example} />
               : <div key={index} className={styles.content} dangerouslySetInnerHTML={{ __html: block.html }} />)}

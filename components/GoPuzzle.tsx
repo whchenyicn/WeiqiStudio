@@ -26,6 +26,7 @@ type GoPuzzleProps = {
 type PuzzleResult = 'correct' | 'incorrect' | 'complete' | null
 
 const boardPadding = 28
+const boardColor = '#d9c79f'
 const gridSpacing = 34
 const stoneRadius = 13
 const triangleRadius = gridSpacing * 0.28
@@ -128,9 +129,6 @@ function PuzzleMarkupSvg({
       y={cy}
       fill={color}
       fontSize={labelFontSize}
-      stroke={stone ? undefined : '#d9c79f'}
-      strokeWidth={stone ? undefined : markupStrokeWidth}
-      paintOrder="stroke"
       fontWeight="700"
       textAnchor="middle"
       dominantBaseline="central"
@@ -168,13 +166,15 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
   const isLearnerTurn = !isComplete && !isLoadingSgf && (
     isSgfPuzzle ? availableSgfMoves.length > 0 : Boolean(currentLegacyStep)
   )
+  const isMarkupPreview = isSgfPuzzle && !isLoadingSgf && position.allMoves.length === 0 && position.markup.length > 0
+  const canPreview = isLearnerTurn || isMarkupPreview
   const previewStone = useMemo(() => {
-    if (!isLearnerTurn || !hoveredPoint || !isPointInViewport(hoveredPoint, viewport)) return null
+    if (!canPreview || !hoveredPoint || !isPointInViewport(hoveredPoint, viewport)) return null
 
     // Check Go legality on the full board independently of the puzzle answer.
     const move = { ...hoveredPoint, color: position.toPlay }
     return applyMove(boardStones, move, position.boardSize).ok ? move : null
-  }, [boardStones, hoveredPoint, isLearnerTurn, position.boardSize, position.toPlay, viewport])
+  }, [boardStones, canPreview, hoveredPoint, position.boardSize, position.toPlay, viewport])
   const stonesInView = useMemo(() => {
     return boardStones.filter((stone) => isPointInViewport(stone, viewport))
   }, [boardStones, viewport])
@@ -453,7 +453,7 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
             </filter>
           </defs>
 
-          <rect width={boardWidth} height={boardHeight} rx="16" fill="#d9c79f" />
+          <rect width={boardWidth} height={boardHeight} rx="16" fill={boardColor} />
 
           {Array.from({ length: viewport.height }, (_, index) => {
             const y = boardPadding + index * gridSpacing
@@ -486,6 +486,18 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
               />
             )
           })}
+
+          {markupInView.map((markup, index) =>
+            stoneMap.has(pointKey(markup)) ? null : (
+              <circle
+                key={`markup-mask-${pointKey(markup)}-${index}`}
+                {...getViewCoordinate(markup, viewport)}
+                r={gridSpacing * 0.34}
+                fill={boardColor}
+                pointerEvents="none"
+              />
+            ),
+          )}
 
           {stonesInView.map((stone) => (
             <PuzzleStoneSvg
@@ -550,7 +562,7 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
                     : `Play at full-board column ${point.x + 1}, row ${point.y + 1}`
                 }
                 onPointerEnter={(event) => {
-                  if (event.pointerType === 'mouse' && canPlay) setHoveredPoint(point)
+                  if (event.pointerType === 'mouse' && !stone && canPreview) setHoveredPoint(point)
                 }}
                 onPointerLeave={() => setHoveredPoint(null)}
                 onClick={() => handlePointClick(point)}

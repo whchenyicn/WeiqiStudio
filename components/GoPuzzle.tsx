@@ -28,6 +28,9 @@ type PuzzleResult = 'correct' | 'incorrect' | 'complete' | null
 const boardPadding = 28
 const gridSpacing = 34
 const stoneRadius = 13
+const triangleRadius = gridSpacing * 0.28
+const markupStrokeWidth = gridSpacing * 0.075
+const labelFontSize = gridSpacing * 0.49
 
 function samePoint(a: BoardPoint, b: BoardPoint) {
   return a.x === b.x && a.y === b.y
@@ -110,14 +113,13 @@ function PuzzleMarkupSvg({
   const color = stone?.color === 'black' ? '#fafaf8' : '#173f31'
 
   if (markup.type === 'triangle') {
-    const radius = 7.5
     const points = [
-      `${cx},${cy - radius}`,
-      `${cx - radius * 0.86},${cy + radius * 0.5}`,
-      `${cx + radius * 0.86},${cy + radius * 0.5}`,
+      `${cx},${cy - triangleRadius}`,
+      `${cx - triangleRadius * Math.sqrt(3) / 2},${cy + triangleRadius / 2}`,
+      `${cx + triangleRadius * Math.sqrt(3) / 2},${cy + triangleRadius / 2}`,
     ].join(' ')
 
-    return <polygon points={points} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" pointerEvents="none" />
+    return <polygon points={points} fill="none" stroke={color} strokeWidth={markupStrokeWidth} strokeLinejoin="round" pointerEvents="none" />
   }
 
   return (
@@ -125,7 +127,10 @@ function PuzzleMarkupSvg({
       x={cx}
       y={cy}
       fill={color}
-      fontSize="13"
+      fontSize={labelFontSize}
+      stroke={stone ? undefined : '#d9c79f'}
+      strokeWidth={stone ? undefined : markupStrokeWidth}
+      paintOrder="stroke"
       fontWeight="700"
       textAnchor="middle"
       dominantBaseline="central"
@@ -145,6 +150,7 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
   const legacySteps = useMemo(() => getPuzzleSteps(puzzle, sgfSource), [puzzle, sgfSource])
   const validationErrors = useMemo(() => validatePuzzleDefinition(puzzle, sgfSource), [puzzle, sgfSource])
   const [selectedPoint, setSelectedPoint] = useState<BoardPoint | null>(null)
+  const [hoveredPoint, setHoveredPoint] = useState<BoardPoint | null>(null)
   const [result, setResult] = useState<PuzzleResult>(null)
   const [currentStepIndex, setCurrentStepIndex] = useState(0)
   const [sgfNodePath, setSgfNodePath] = useState<number[]>([])
@@ -159,6 +165,16 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
     () => currentSgfNode.children.filter((child) => child.move?.color === position.toPlay),
     [currentSgfNode, position.toPlay],
   )
+  const isLearnerTurn = !isComplete && !isLoadingSgf && (
+    isSgfPuzzle ? availableSgfMoves.length > 0 : Boolean(currentLegacyStep)
+  )
+  const previewStone = useMemo(() => {
+    if (!isLearnerTurn || !hoveredPoint || !isPointInViewport(hoveredPoint, viewport)) return null
+
+    // Check Go legality on the full board independently of the puzzle answer.
+    const move = { ...hoveredPoint, color: position.toPlay }
+    return applyMove(boardStones, move, position.boardSize).ok ? move : null
+  }, [boardStones, hoveredPoint, isLearnerTurn, position.boardSize, position.toPlay, viewport])
   const stonesInView = useMemo(() => {
     return boardStones.filter((stone) => isPointInViewport(stone, viewport))
   }, [boardStones, viewport])
@@ -205,6 +221,7 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
 
   useEffect(() => {
     setSelectedPoint(null)
+    setHoveredPoint(null)
     setResult(null)
     setCurrentStepIndex(0)
     setSgfNodePath([])
@@ -355,6 +372,8 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
   function handlePointClick(point: BoardPoint) {
     if (stoneMap.has(pointKey(point)) || isComplete || isLoadingSgf || validationErrors.length > 0) return
 
+    // Opponent replies resolve synchronously during this interaction.
+    setHoveredPoint(null)
     setSelectedPoint(point)
     setFeedbackMessage(null)
 
@@ -374,6 +393,7 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
 
   function resetPuzzle() {
     setSelectedPoint(null)
+    setHoveredPoint(null)
     setResult(null)
     setCurrentStepIndex(0)
     setSgfNodePath([])
@@ -425,6 +445,7 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
           className="block h-auto w-full"
           role="group"
           aria-label={`${puzzle.title} puzzle board`}
+          onPointerLeave={() => setHoveredPoint(null)}
         >
           <defs>
             <filter id={shadowFilterId} x="-40%" y="-40%" width="180%" height="180%">
@@ -475,6 +496,17 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
             />
           ))}
 
+          {previewStone ? (
+            <g
+              key={pointKey(previewStone)}
+              aria-hidden="true"
+              pointerEvents="none"
+              className="opacity-[0.45] motion-safe:transition-opacity motion-safe:duration-100 motion-safe:starting:opacity-0"
+            >
+              <PuzzleStoneSvg stone={previewStone} viewport={viewport} shadowFilterId={shadowFilterId} />
+            </g>
+          ) : null}
+
           {markupInView.map((markup, index) => (
             <PuzzleMarkupSvg
               key={`${markup.type}-${pointKey(markup)}-${markup.type === 'label' ? markup.text : index}`}
@@ -497,7 +529,7 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
 
           {points.map((point) => {
             const stone = stoneMap.get(pointKey(point))
-            const canPlay = !stone && !isComplete && !isLoadingSgf && (!isSgfPuzzle || availableSgfMoves.length > 0)
+            const canPlay = !stone && isLearnerTurn
             const expectedSolutions = isSgfPuzzle
               ? currentSgfNode.children[0]?.move
                 ? [currentSgfNode.children[0].move]
@@ -517,6 +549,10 @@ function PuzzleBoard({ puzzle }: { puzzle: GoPuzzleData }) {
                     ? `${getStoneName(stone.color)} stone at full-board column ${point.x + 1}, row ${point.y + 1}`
                     : `Play at full-board column ${point.x + 1}, row ${point.y + 1}`
                 }
+                onPointerEnter={(event) => {
+                  if (event.pointerType === 'mouse' && canPlay) setHoveredPoint(point)
+                }}
+                onPointerLeave={() => setHoveredPoint(null)}
                 onClick={() => handlePointClick(point)}
                 onKeyDown={(event) => handlePointKeyDown(event, point)}
                 className={canPlay ? 'cursor-pointer outline-none' : 'cursor-default outline-none'}

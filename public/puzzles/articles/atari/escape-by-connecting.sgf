@@ -1,0 +1,6 @@
+(;GM[1]FF[4]CA[UTF-8]AP[CGoban:3]ST[2]
+RU[Japanese]SZ[13]KM[0.00]
+PW[White]PB[Black]AW[gf][fg][gh]AB[gg][ig]C[TYPE: MOVE PUZZLE
+DESCRIPTION: Black to play. Save the stone in atari by connecting it to the other black stone.
+AFTER SOLVING: Correct. The connection forms a three-stone group with five shared liberties.]
+;B[hg])

@@ -1,0 +1,8 @@
+(;GM[1]FF[4]CA[UTF-8]AP[CGoban:3]ST[2]
+RU[Japanese]SZ[13]KM[0.00]
+PW[White]PB[Black]AW[gg]AB[gf][fg]C[Type: MOVE PUZZLE
+Description: Black to play. Put the white stone in atari.
+Correct first moves: hg,gh
+After solving: Correct. White started with two liberties. In this position, Black can fill either one to leave White with just one.]
+(;B[hg])
+(;B[gh]))

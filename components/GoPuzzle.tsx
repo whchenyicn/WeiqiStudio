@@ -282,7 +282,10 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
     let nextStones = learnerMoveResult.stones
     const nextPath = [...sgfNodePath, selectedChildIndex]
     let nextNode = selectedChild
-    let nextBranchIsCorrect = isCorrectBranch && selectedChildIndex === 0
+    const correctFirstMoves = sgfNodePath.length === 0 ? puzzle.correctFirstMoves : undefined
+    const nextBranchIsCorrect = isCorrectBranch && (
+      correctFirstMoves ? correctFirstMoves.some(move => samePoint(move, point)) : selectedChildIndex === 0
+    )
 
     const autoReplies: string[] = []
 

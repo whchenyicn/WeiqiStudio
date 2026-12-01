@@ -29,13 +29,9 @@ If the opponent occupies that final liberty on their next move, the stone or gro
 
 Think of atari as a warning.
 
-Your stones are still alive, but they are in immediate danger.
+Your stones are still on the board, but they are in immediate danger.
 
-> **Future Diagram**
->
-> A single stone with one remaining liberty highlighted.
->
-> Caption: "A stone in atari has only one liberty left."
+{{puzzle:articles/atari/single-stone-in-atari}}
 
 ## Atari Applies to Groups Too
 
@@ -49,9 +45,9 @@ Whether the group contains one stone or twenty, the rule is exactly the same.
 
 If the group has only one liberty remaining, it is in atari.
 
-> **Future Diagram**
->
-> A connected group with one shared liberty remaining.
+{{puzzle:articles/atari/group-in-atari}}
+
+{{puzzle:articles/atari/identify-atari}}
 
 ## How Do You Respond to Atari?
 
@@ -63,35 +59,39 @@ Common responses include:
 
 ### Extend
 
-Play on the last liberty to give your group more breathing space.
+Try playing on the last liberty if it gives your group more breathing space. Check how many liberties you will have after extending.
+
+{{puzzle:articles/atari/escape-from-atari}}
 
 ### Connect
 
 Join your endangered group to another friendly group that has additional liberties.
 
+{{puzzle:articles/atari/escape-by-connecting}}
+
 ### Capture First
 
 Sometimes you can capture your opponent's stones before they capture yours.
 
-If doing so creates new liberties, your group survives.
+If the capture gives your group more than one liberty, it is out of atari.
+
+{{puzzle:articles/atari/escape-by-capturing}}
 
 Learning to find these saving moves is an important step toward stronger reading skills.
-
-> **Future Diagram**
->
-> Three examples:
->
-> - Extend
-> - Connect
-> - Capture first
 
 ## Giving Atari
 
 Just as you want to avoid atari, you'll also learn to create it.
 
-Putting an opponent into atari forces them to respond.
+Putting an opponent into atari threatens an immediate capture. They can respond or let the stones go.
 
-In many situations, this gives you the initiative because your opponent must deal with the immediate threat.
+If the stones are worth saving, the threat can give you the initiative.
+
+{{puzzle:articles/atari/give-atari}}
+
+A double atari threatens two separate targets at once. Try putting both white stones in atari with the same move.
+
+{{puzzle:articles/atari/find-double-atari}}
 
 However, experienced players don't give atari automatically.
 
@@ -125,7 +125,7 @@ That isn't true.
 
 A group in atari still has one liberty remaining.
 
-As long as that liberty exists, the group is still alive and may be able to escape.
+As long as that liberty exists, the group stays on the board and may be able to escape.
 
 Capturing only happens after the final liberty is removed.
 

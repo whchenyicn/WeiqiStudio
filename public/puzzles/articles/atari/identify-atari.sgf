@@ -1,0 +1,7 @@
+(;GM[1]FF[4]CA[UTF-8]AP[CGoban:3]ST[2]
+RU[Japanese]SZ[13]KM[0.00]
+PW[White]PB[Black]AW[gc][fd][hd][if][kf][cg][ig][kg][dh][kh]AB[gd][dg][jg]LB[gd:B][dg:A][jg:C]C[TYPE: MCQ
+QUESTION: Which marked black stone is in atari?
+OPTIONS: A,B,C
+ANSWER: B
+EXPLANATION: B has only one liberty. A and C each have two.])

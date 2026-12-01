@@ -43,7 +43,7 @@ export function interpretArticlePuzzle(id: string, sgf: string): ArticlePuzzle {
     for (const comment of node.properties.C ?? []) {
       if (!/^[ \t]*(?:TYPE|QUESTION|OPTIONS|ANSWER)[ \t]*:/im.test(comment)) continue
       const fields = new Map<string, string>()
-      for (const match of comment.matchAll(/^[ \t]*(TYPE|DESCRIPTION|QUESTION|OPTIONS|ANSWER|EXPLANATION)[ \t]*:[ \t]*(.*)$/gim)) {
+      for (const match of comment.matchAll(/^[ \t]*(TYPE|DESCRIPTION|QUESTION|OPTIONS|ANSWER|EXPLANATION|AFTER SOLVING|CORRECT FIRST MOVES)[ \t]*:[ \t]*(.*)$/gim)) {
         const key = match[1].toUpperCase()
         if (fields.has(key)) throw new Error(`Duplicate ${key} field.`)
         fields.set(key, match[2].trim())
@@ -66,7 +66,7 @@ export function interpretArticlePuzzle(id: string, sgf: string): ArticlePuzzle {
     description, boardSize: initial.boardSize, toPlay: initial.toPlay,
     objective: type === 'MOVE PUZZLE' && description ? description : 'Find the next move.',
     difficulty: 'Beginner', stones: [], solutions: [],
-    successMessage: 'Correct. You completed the sequence.',
+    successMessage: annotation?.fields.get('AFTER SOLVING') || 'Correct. You completed the sequence.',
     failureMessage: 'That move is not part of the sequence. Try again.',
     lessonNote: 'Read the board and choose a move.',
   }
@@ -75,6 +75,20 @@ export function interpretArticlePuzzle(id: string, sgf: string): ArticlePuzzle {
     if (annotation && annotation.nodes.length !== 1) throw new Error('Put the move puzzle comment on the root node.')
     if (!initial.allMoves.length) throw new Error('A move puzzle needs a recorded solution.')
     const movePuzzle = { ...puzzle, sgf }
+    const firstMoves = annotation?.fields.get('CORRECT FIRST MOVES')
+    if (firstMoves !== undefined) {
+      const values = firstMoves.split(',').map(value => value.trim())
+      if (values.some(value => !/^[a-z]{2}$/.test(value)) || new Set(values).size !== values.length) {
+        throw new Error('CORRECT FIRST MOVES needs distinct comma-separated SGF coordinates.')
+      }
+      const points = values.map(sgfPointToBoardPoint)
+      if (points.some(point => !initial.root.children.some(({ move }) =>
+        move?.color === initial.toPlay && pointKey(move) === pointKey(point),
+      ))) {
+        throw new Error('Each correct first move must match a recorded first move by the learner.')
+      }
+      movePuzzle.correctFirstMoves = points
+    }
     const errors = validatePuzzleDefinition(movePuzzle, sgf)
     if (errors.length) throw new Error(errors.join(' '))
     return { kind: 'move', puzzle: movePuzzle }

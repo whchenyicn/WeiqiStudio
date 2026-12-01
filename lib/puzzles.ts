@@ -71,6 +71,7 @@ export type GoPuzzleData = {
   tags?: string[]
   stones: PuzzleStone[]
   solutions: BoardPoint[]
+  correctFirstMoves?: BoardPoint[]
   steps?: PuzzleStep[]
   sgf?: string
   sgfPath?: string

@@ -1,0 +1,6 @@
+(;GM[1]FF[4]CA[UTF-8]AP[CGoban:3]ST[2]
+RU[Japanese]SZ[13]KM[0.00]
+PW[White]PB[Black]AW[gf][fg]AB[hf][gg][fh]C[Type: MOVE PUZZLE
+Description: Black to play. Put both white stones in atari with one move.
+After solving: Correct. Both white stones have just one liberty. If White extends one, Black can capture the other.]
+;B[ff])

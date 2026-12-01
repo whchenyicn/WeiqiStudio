@@ -1,0 +1,8 @@
+(;GM[1]FF[4]CA[UTF-8]AP[CGoban:3]ST[2]
+RU[Japanese]SZ[13]KM[0.00]
+PW[White]PB[Black]AW[gf][fg][hg][hh][gi]AB[ff][eg][gg]C[TYPE: MOVE PUZZLE
+DESCRIPTION: Black to play. Extending still leaves Black in atari. Capture a white stone to save the endangered black stone.
+AFTER SOLVING: Correct. Capturing the white stone opens a second liberty for the endangered black stone.]
+(;B[fh])
+(;B[gh]
+;W[fh]))

@@ -23,7 +23,7 @@ export function KnowledgeCheck({ example, children }: {
   const numeric = example.options.every(option => /^-?\d+(?:\.\d+)?$/.test(option))
 
   return (
-    <figure className="my-8 min-w-0 rounded-2xl border border-stone-200 bg-[#f8f8f5] p-4 sm:p-6">
+    <figure data-lesson-activity="mcq" className="min-w-0">
       <figcaption id={questionId} className="mb-5">
         <span className="block text-xs font-semibold uppercase tracking-[0.15em] text-emerald-800">Quick Knowledge Check</span>
         <span className="mt-2 block text-xl leading-tight font-semibold tracking-tight text-stone-950 sm:text-2xl">

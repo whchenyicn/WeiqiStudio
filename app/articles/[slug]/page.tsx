@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { advertisingEnabled } from '@/lib/advertising'
 import { getAllArticles, getArticleBySlug } from '@/lib/articles'
-import { AdPlaceholder, LessonHero, LessonSidebar } from '@/components/article/LessonArticle'
+import { AdPlaceholder, LessonEnding, LessonHero } from '@/components/article/LessonArticle'
+import { LessonNavigation, type LessonSection } from '@/components/article/LessonNavigation'
 import styles from '@/components/article/ArticleContent.module.css'
 import { ArticleGoPuzzle } from '@/components/GoPuzzle'
 
@@ -58,12 +59,6 @@ function getReadingTime(html: string) {
   return Math.max(1, Math.ceil(text.split(' ').filter(Boolean).length / 200))
 }
 
-function getLessonHeadings(html: string) {
-  return Array.from(html.matchAll(/<h2[^>]*>(.*?)<\/h2>/g), (match) =>
-    match[1].replace(/<[^>]*>/g, '').trim()
-  )
-}
-
 function cleanHtmlText(html: string) {
   return html
     .replace(/<[^>]*>/g, ' ')
@@ -74,6 +69,32 @@ function cleanHtmlText(html: string) {
     .replace(/&#39;/g, "'")
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+function prepareLessonContent(article: Awaited<ReturnType<typeof getArticleBySlug>>) {
+  const usedIds = new Set(Array.from(article.contentHtml.matchAll(/\sid="([^"]+)"/g), match => match[1]))
+  const sections: LessonSection[] = []
+  const blocks = article.contentBlocks.map(block => {
+    if (block.kind !== 'html') return block
+
+    const html = block.html.replace(/<h2\b([^>]*)>([\s\S]*?)<\/h2>/g, (heading, attributes: string, content: string) => {
+      const label = cleanHtmlText(content)
+      const existingId = attributes.match(/\sid="([^"]+)"/)?.[1]
+      if (existingId) {
+        sections.push({ id: cleanHtmlText(existingId), label })
+        return heading
+      }
+
+      const base = label.toLowerCase().normalize('NFKD').replace(/[’']/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'section'
+      let id = base
+      for (let index = 2; usedIds.has(id); index++) id = `${base}-${index}`
+      usedIds.add(id)
+      sections.push({ id, label })
+      return `<h2${attributes} id="${id}">${content}</h2>`
+    })
+    return { ...block, html }
+  })
+  return { blocks, sections }
 }
 
 function getFaqJsonLd(html: string) {
@@ -128,7 +149,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
     .filter((item) => item.slug !== article.slug && item.slug !== previousSlug && item.slug !== nextSlug)
     .slice(0, 4)
   const readingTime = getReadingTime(article.contentHtml)
-  const headings = getLessonHeadings(article.contentHtml)
+  const { blocks, sections } = prepareLessonContent(article)
   const articleUrl = `${siteUrl}/articles/${article.slug}`
 
   const jsonLd = {
@@ -172,7 +193,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
   const faqJsonLd = getFaqJsonLd(article.contentHtml)
 
   return (
-    <div className="bg-[#fafaf8]">
+    <div className={styles.page}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
       {faqJsonLd ? (
@@ -183,26 +204,25 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
         title={article.title}
         description={article.description}
         category={article.category}
-        date={article.date}
+        date={article.updated}
+        difficulty={article.difficulty}
         readingTime={readingTime}
       />
 
-      <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-12 lg:px-10">
-        <div className="min-w-0">
+      <div className={styles.layout}>
+        <div className={styles.navigation}>
+          <LessonNavigation sections={sections} />
+          {advertisingEnabled && <AdPlaceholder compact />}
+        </div>
+        <div className={styles.readingColumn}>
           <AdPlaceholder />
-          <article className={`rounded-[1.75rem] bg-white px-6 py-8 shadow-[0_16px_50px_-40px_rgba(28,25,23,0.5)] ring-1 ring-stone-900/[0.05] sm:px-10 sm:py-12 lg:px-12${advertisingEnabled ? ' mt-8' : ''}`}>
-            {article.contentBlocks.map((block, index) => block.kind === 'puzzle'
-              ? <ArticleGoPuzzle key={index} example={block.example} />
+          <article data-lesson-content className={`${styles.lesson}${advertisingEnabled ? ' mt-8' : ''}`}>
+            {blocks.map((block, index) => block.kind === 'puzzle'
+              ? <div key={index} className={styles.embed}><ArticleGoPuzzle example={block.example} /></div>
               : <div key={index} className={styles.content} dangerouslySetInnerHTML={{ __html: block.html }} />)}
           </article>
+          <LessonEnding related={related} previousLesson={previousLesson} nextLesson={nextLesson} />
         </div>
-
-        <LessonSidebar
-          headings={headings}
-          related={related}
-          previousLesson={previousLesson}
-          nextLesson={nextLesson}
-        />
       </div>
     </div>
   )

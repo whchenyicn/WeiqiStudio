@@ -151,11 +151,12 @@ function PuzzleMarkupSvg({
   )
 }
 
-function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges = false }: {
+function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges = false, instructionAbove = false }: {
   puzzle: GoPuzzleData
   displayPosition?: ParsedSgfPuzzle
   displayViewport?: BoardViewport
   showCropEdges?: boolean
+  instructionAbove?: boolean
 }) {
   const isSgfPuzzle = Boolean(puzzle.sgf || puzzle.sgfPath)
   const [sgfSource, setSgfSource] = useState<string | null>(puzzle.sgf ?? null)
@@ -465,7 +466,7 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
 
   return (
     <div>
-      <div className="mx-auto w-full max-w-[26rem] rounded-[1.6rem] border border-stone-300 bg-[#d9c79f] p-3 shadow-[0_24px_70px_-50px_rgba(28,25,23,0.65)]">
+      <div data-puzzle-board className="mx-auto w-full max-w-[26rem] rounded-[1.6rem] border border-stone-300 bg-[#d9c79f] p-3 shadow-[0_24px_70px_-50px_rgba(28,25,23,0.65)]">
         <svg
           viewBox={`0 0 ${boardWidth} ${boardHeight}`}
           className="block h-auto w-full"
@@ -608,6 +609,7 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
       {!displayPosition && (
         <>
       <div
+        data-puzzle-feedback
         className={`mt-5 rounded-2xl border px-4 py-3 text-sm leading-6 ${
           result === 'correct' || result === 'complete'
             ? 'border-emerald-900/15 bg-emerald-950/[0.04] text-emerald-950'
@@ -617,7 +619,7 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
         }`}
         aria-live="polite"
       >
-        {feedbackMessage ?? currentPrompt}
+        {feedbackMessage ?? (instructionAbove && !isLoadingSgf ? null : currentPrompt)}
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -649,8 +651,9 @@ export function ArticleGoPuzzle({ example }: { example: ArticlePuzzle }) {
   if (example.kind === 'diagram') return <ArticleDiagram example={example} />
 
   return (
-    <figure className="my-8 rounded-2xl border border-stone-200 bg-stone-50 p-4 sm:p-6">
-      <PuzzleBoard puzzle={example.puzzle} showCropEdges />
+    <figure data-lesson-activity="move">
+      <figcaption data-activity-instruction>{example.puzzle.objective}</figcaption>
+      <PuzzleBoard puzzle={example.puzzle} showCropEdges instructionAbove />
     </figure>
   )
 }
@@ -667,16 +670,16 @@ function ArticleDiagram({ example }: { example: Extract<ArticlePuzzle, { kind: '
   const controlClass = 'min-h-11 rounded-lg border border-stone-300 bg-white px-3 font-semibold enabled:hover:border-emerald-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800'
 
   return (
-    <figure className="my-8 rounded-2xl border border-stone-200 bg-stone-50 p-4 sm:p-6">
+    <figure data-lesson-activity={lastIndex > 0 ? 'demonstration' : 'diagram'}>
       <PuzzleBoard puzzle={puzzle} displayPosition={frames[index]} displayViewport={viewport} />
       {lastIndex > 0 && (
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm text-stone-700">
+        <div data-activity-controls className="flex items-center justify-between gap-2 text-sm text-stone-700">
           <button type="button" className={controlClass} disabled={index === 0} onClick={() => setIndex(i => i - 1)}>Back</button>
           <span role="status">Step {index + 1} of {frames.length}</span>
           <button type="button" className={controlClass} disabled={index === lastIndex} onClick={() => setIndex(i => i + 1)}>Next step</button>
         </div>
       )}
-      {puzzle.description && <figcaption className="mt-3 text-center text-sm text-stone-600">{puzzle.description}</figcaption>}
+      {puzzle.description && <figcaption>{puzzle.description}</figcaption>}
     </figure>
   )
 }

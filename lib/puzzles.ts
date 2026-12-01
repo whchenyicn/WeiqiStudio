@@ -45,6 +45,7 @@ export type SgfMarkup = SgfTriangle | SgfLabel | (BoardPoint & { type: 'square' 
 
 export type ParsedSgfNode = {
   move?: ParsedSgfMove
+  pass?: StoneColor
   markup: SgfMarkup[]
   children: ParsedSgfNode[]
 }
@@ -57,6 +58,8 @@ export type ParsedSgfPuzzle = {
   markup: SgfMarkup[]
   allMoves: ParsedSgfMove[]
   moves: ParsedSgfMove[]
+  lastMove?: ParsedSgfMove
+  capturedCount?: number
 }
 
 export type GoPuzzleData = {
@@ -523,6 +526,11 @@ export function getNodeMove(node: RawSgfNode): ParsedSgfMove | undefined {
   }
 }
 
+export function getNodePass(node: RawSgfNode): StoneColor | undefined {
+  if (node.properties.B?.[0] === '') return 'black'
+  if (node.properties.W?.[0] === '') return 'white'
+}
+
 export function getNodeMarkup(node: RawSgfNode): SgfMarkup[] {
   const triangles: SgfTriangle[] = (node.properties.TR ?? [])
     .filter((value) => /^[a-z]{2}$/.test(value))
@@ -542,6 +550,7 @@ export function getNodeMarkup(node: RawSgfNode): SgfMarkup[] {
 function convertSgfNode(node: RawSgfNode): ParsedSgfNode {
   return {
     move: getNodeMove(node),
+    pass: getNodePass(node),
     markup: getNodeMarkup(node),
     children: node.children.map(convertSgfNode),
   }
@@ -587,7 +596,7 @@ export function parseSgfPuzzle(sgf: string): ParsedSgfPuzzle {
   const explicitPlayer = rawRoot.properties.PL?.[0]
   const toPlay = explicitPlayer === 'B' || explicitPlayer === 'W'
     ? sgfColorToStoneColor(explicitPlayer)
-    : root.move?.color ?? root.children.find((child) => child.move)?.move?.color ?? 'black'
+    : root.move?.color ?? root.children.find((child) => child.move)?.move?.color ?? allMoves[0]?.color ?? 'black'
 
   return {
     boardSize,

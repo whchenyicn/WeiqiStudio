@@ -1,9 +1,11 @@
 'use client'
 
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ArticlePuzzle } from '@/lib/articlePuzzles'
 import { KnowledgeCheck } from './KnowledgeCheck'
+import { StoneSoundToggle } from './StoneSoundToggle'
 import { applyMove } from '@/lib/goBoard'
+import { usePuzzleStoneSound } from '@/lib/stoneSound'
 import {
   getPuzzleById,
   getAutoViewport,
@@ -33,6 +35,9 @@ const boardPadding = 28
 const boardColor = '#d9c79f'
 const gridSpacing = 34
 const stoneRadius = 13
+const lastMoveRingRadius = stoneRadius * 0.4875
+const lastMoveRingStrokeWidth = '1.7'
+const opponentDelayMs = 500
 const triangleRadius = gridSpacing * 0.28
 const markupStrokeWidth = gridSpacing * 0.075
 const labelFontSize = gridSpacing * 0.49
@@ -65,6 +70,16 @@ function getViewCoordinate(point: BoardPoint, viewport: BoardViewport) {
 
 function getSgfNodeAtPath(root: ParsedSgfNode, path: number[]) {
   return path.reduce((node, childIndex) => node.children[childIndex] ?? node, root)
+}
+
+function getOpeningPassPath(root: ParsedSgfNode) {
+  const path: number[] = []
+  let node = root
+  while (node.children.length === 1 && node.children[0].pass) {
+    path.push(0)
+    node = node.children[0]
+  }
+  return path
 }
 
 function getSgfNodesAtPath(root: ParsedSgfNode, path: number[]) {
@@ -151,10 +166,11 @@ function PuzzleMarkupSvg({
   )
 }
 
-function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges = false, instructionAbove = false }: {
+function PuzzleBoard({ puzzle, displayPosition, displayViewport, showLastMove = false, showCropEdges = false, instructionAbove = false }: {
   puzzle: GoPuzzleData
   displayPosition?: ParsedSgfPuzzle
   displayViewport?: BoardViewport
+  showLastMove?: boolean
   showCropEdges?: boolean
   instructionAbove?: boolean
 }) {
@@ -162,20 +178,26 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
   const [sgfSource, setSgfSource] = useState<string | null>(puzzle.sgf ?? null)
   const [sgfLoadError, setSgfLoadError] = useState<string | null>(null)
   const position = useMemo(() => displayPosition ?? getPuzzlePosition(puzzle, sgfSource), [displayPosition, puzzle, sgfSource])
+  const stoneSound = usePuzzleStoneSound(position)
   const viewport = useMemo(
     () => displayViewport ?? (displayPosition ? getAutoViewport(displayPosition) : getPuzzleViewport(puzzle, position, sgfSource)),
     [displayViewport, displayPosition, position, puzzle, sgfSource],
   )
   const legacySteps = useMemo(() => getPuzzleSteps(puzzle, sgfSource), [puzzle, sgfSource])
   const validationErrors = useMemo(() => displayPosition ? [] : validatePuzzleDefinition(puzzle, sgfSource), [displayPosition, puzzle, sgfSource])
+  const openingPath = useMemo(() => getOpeningPassPath(position.root), [position.root])
   const [selectedPoint, setSelectedPoint] = useState<BoardPoint | null>(null)
   const [hoveredPoint, setHoveredPoint] = useState<BoardPoint | null>(null)
   const [result, setResult] = useState<PuzzleResult>(null)
   const [currentStepIndex, setCurrentStepIndex] = useState(0)
-  const [sgfNodePath, setSgfNodePath] = useState<number[]>([])
+  const [sgfNodePath, setSgfNodePath] = useState(openingPath)
   const [isCorrectBranch, setIsCorrectBranch] = useState(true)
   const [boardStones, setBoardStones] = useState<PuzzleStone[]>(position.stones)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
+  const [lastPlayedStone, setLastPlayedStone] = useState<PuzzleStone | null>(null)
+  const [offTreeStone, setOffTreeStone] = useState<PuzzleStone | null>(null)
+  const [waitingForReply, setWaitingForReply] = useState(false)
+  const replyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isComplete = result === 'complete'
   const isLoadingSgf = Boolean(puzzle.sgfPath && !sgfSource && !sgfLoadError)
   const currentLegacyStep = legacySteps[currentStepIndex]
@@ -184,7 +206,7 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
     () => currentSgfNode.children.filter((child) => child.move?.color === position.toPlay),
     [currentSgfNode, position.toPlay],
   )
-  const isLearnerTurn = !isComplete && !isLoadingSgf && (
+  const isLearnerTurn = !offTreeStone && !waitingForReply && !isComplete && !isLoadingSgf && (
     isSgfPuzzle ? availableSgfMoves.length > 0 : Boolean(currentLegacyStep)
   )
   const isMarkupPreview = isSgfPuzzle && !isLoadingSgf && position.allMoves.length === 0 && position.markup.length > 0
@@ -206,6 +228,11 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
   const stoneMap = useMemo(() => {
     return new Map((displayPosition?.stones ?? boardStones).map((stone) => [pointKey(stone), stone]))
   }, [displayPosition, boardStones])
+  const latestMove = displayPosition ? (showLastMove ? displayPosition.lastMove : undefined) : lastPlayedStone
+  const markedStone = !offTreeStone && latestMove && isPointInViewport(latestMove, viewport) &&
+    stoneMap.get(pointKey(latestMove))?.color === latestMove.color &&
+    !markupInView.some(markup => samePoint(markup, latestMove)) ? latestMove : null
+  const incorrectMoveCenter = offTreeStone ? getViewCoordinate(offTreeStone, viewport) : null
   const points = useMemo(() => getViewportPoints(viewport), [viewport])
   const boardWidth = boardPadding * 2 + (viewport.width - 1) * gridSpacing
   const boardHeight = boardPadding * 2 + (viewport.height - 1) * gridSpacing
@@ -216,6 +243,50 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
   const gridTop = boardPadding - (viewport.yStart > 0 ? cropExtension : 0)
   const gridBottom = boardHeight - boardPadding + (viewport.yStart + viewport.height < position.boardSize ? cropExtension : 0)
   const shadowFilterId = useId()
+
+  useLayoutEffect(() => {
+    return () => {
+      if (replyTimer.current !== null) clearTimeout(replyTimer.current)
+      replyTimer.current = null
+    }
+  }, [puzzle.id, position, sgfSource])
+
+  function scheduleOpponentReply(color: StoneColor, reply: () => void) {
+    setWaitingForReply(true)
+    setFeedbackMessage(`${getStoneName(color)} to play…`)
+    replyTimer.current = setTimeout(() => {
+      replyTimer.current = null
+      setWaitingForReply(false)
+      reply()
+    }, opponentDelayMs)
+  }
+
+  function placeStone(stones: PuzzleStone[], stone: PuzzleStone, captured: PuzzleStone[]) {
+    setBoardStones(stones)
+    setLastPlayedStone(stone)
+    stoneSound.play(captured.length > 0)
+  }
+
+  function applyLearnerMove(stone: PuzzleStone, isRecordedMove: boolean) {
+    const moveResult = applyMove(boardStones, stone, position.boardSize)
+    if (!moveResult.ok) {
+      setFeedbackMessage(moveResult.reason)
+      setResult('incorrect')
+      return null
+    }
+
+    setSelectedPoint(null)
+    placeStone(moveResult.stones, stone, moveResult.captured)
+    if (!isRecordedMove) {
+      setOffTreeStone(stone)
+      setFeedbackMessage('Not quite. Select Try again to return to the starting position.')
+      setResult('incorrect')
+      return null
+    }
+
+    setResult('correct')
+    return moveResult
+  }
 
   useEffect(() => {
     if (!puzzle.sgfPath) {
@@ -251,95 +322,82 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
     setHoveredPoint(null)
     setResult(null)
     setCurrentStepIndex(0)
-    setSgfNodePath([])
+    setSgfNodePath(openingPath)
     setIsCorrectBranch(true)
     setBoardStones(position.stones)
     setFeedbackMessage(null)
-  }, [position.stones, puzzle.id, sgfSource])
+    setLastPlayedStone(null)
+    setOffTreeStone(null)
+    setWaitingForReply(false)
+  }, [position.stones, openingPath, puzzle.id, sgfSource])
 
   function playSgfMove(point: BoardPoint) {
     const selectedChildIndex = currentSgfNode.children.findIndex(
       (child) => child.move?.color === position.toPlay && samePoint(child.move, point),
     )
 
-    if (selectedChildIndex === -1) {
-      setFeedbackMessage(puzzle.failureMessage)
-      setResult('incorrect')
-      return
-    }
+    const selectedChild = selectedChildIndex >= 0 ? currentSgfNode.children[selectedChildIndex] : undefined
+    const recordedMove = selectedChild?.move
+    const learnerMoveResult = applyLearnerMove(recordedMove ?? { ...point, color: position.toPlay }, Boolean(recordedMove))
+    if (!learnerMoveResult || !selectedChild) return
 
-    const selectedChild = currentSgfNode.children[selectedChildIndex]
-    if (!selectedChild.move) return
-
-    const learnerMoveResult = applyMove(boardStones, selectedChild.move, position.boardSize)
-
-    if (!learnerMoveResult.ok) {
-      setFeedbackMessage(learnerMoveResult.reason)
-      setResult('incorrect')
-      return
-    }
-
-    let nextStones = learnerMoveResult.stones
-    const nextPath = [...sgfNodePath, selectedChildIndex]
-    let nextNode = selectedChild
-    const correctFirstMoves = sgfNodePath.length === 0 ? puzzle.correctFirstMoves : undefined
+    const correctFirstMoves = sgfNodePath.length === openingPath.length ? puzzle.correctFirstMoves : undefined
     const nextBranchIsCorrect = isCorrectBranch && (
       correctFirstMoves ? correctFirstMoves.some(move => samePoint(move, point)) : selectedChildIndex === 0
     )
 
     const autoReplies: string[] = []
+    const captures = learnerMoveResult.captured.length
+    const captureText = captures > 0 ? ` You captured ${captures} stone${captures === 1 ? '' : 's'}.` : ''
+    setIsCorrectBranch(nextBranchIsCorrect)
 
-    while (true) {
-      const replyNode = nextNode.children[0]
-      if (!replyNode?.move || replyNode.move.color === position.toPlay) break
-      const reply = replyNode.move
+    function continueLine(node: ParsedSgfNode, path: number[], stones: PuzzleStone[]) {
+      // Passes advance the recorded line without placing or marking a stone.
+      let next = node.children[0]
+      while (next?.pass) {
+        autoReplies.push(`${getStoneName(next.pass)} passes.`)
+        node = next
+        path = [...path, 0]
+        next = node.children[0]
+      }
+      setSgfNodePath(path)
 
-      const replyResult = applyMove(nextStones, reply, position.boardSize)
-
-      if (!replyResult.ok) {
-        setFeedbackMessage(replyResult.reason)
-        setResult('incorrect')
+      const replyNode = node.children[0]
+      const reply = replyNode?.move
+      if (reply && reply.color !== position.toPlay) {
+        scheduleOpponentReply(reply.color, () => {
+          const result = applyMove(stones, reply, position.boardSize)
+          if (!result.ok) {
+            setFeedbackMessage(result.reason)
+            setResult('incorrect')
+            return
+          }
+          placeStone(result.stones, reply, result.captured)
+          const captures = result.captured.length
+          autoReplies.push(captures > 0
+            ? `${getStoneName(reply.color)} replies automatically and captures ${captures} stone${captures === 1 ? '' : 's'}.`
+            : `${getStoneName(reply.color)} replies automatically.`)
+          continueLine(replyNode, [...path, 0], result.stones)
+        })
         return
       }
 
-      nextStones = replyResult.stones
-      autoReplies.push(
-        replyResult.captured.length > 0
-          ? `${getStoneName(reply.color)} replies automatically and captures ${replyResult.captured.length} stone${
-              replyResult.captured.length === 1 ? '' : 's'
-            }.`
-          : `${getStoneName(reply.color)} replies automatically.`,
-      )
-      nextPath.push(0)
-      nextNode = replyNode
-    }
-
-    setBoardStones(nextStones)
-    setSgfNodePath(nextPath)
-    setIsCorrectBranch(nextBranchIsCorrect)
-
-    if (nextNode.children.length === 0) {
-      if (nextBranchIsCorrect) {
-        setFeedbackMessage(puzzle.successMessage)
-        setResult('complete')
-      } else {
-        setFeedbackMessage('This recorded variation reaches an incorrect result. Reset the puzzle and try again.')
-        setResult('incorrect')
+      if (node.children.length === 0) {
+        if (nextBranchIsCorrect) {
+          setFeedbackMessage(puzzle.successMessage)
+          setResult('complete')
+        } else {
+          setFeedbackMessage('This recorded variation reaches an incorrect result. Reset the puzzle and try again.')
+          setResult('incorrect')
+        }
+        return
       }
-      return
+
+      const continuation = autoReplies.join(' ') || 'Continue the sequence.'
+      setFeedbackMessage(`${nextBranchIsCorrect ? 'Correct.' : 'Recorded variation.'}${captureText} ${continuation}`)
     }
 
-    const captureText =
-      learnerMoveResult.captured.length > 0
-        ? ` You captured ${learnerMoveResult.captured.length} stone${learnerMoveResult.captured.length === 1 ? '' : 's'}.`
-        : ''
-
-    setFeedbackMessage(
-      autoReplies.length
-        ? `${nextBranchIsCorrect ? 'Correct.' : 'Recorded variation.'}${captureText} ${autoReplies.join(' ')}`
-        : `${nextBranchIsCorrect ? 'Correct.' : 'Recorded variation.'}${captureText} Continue the sequence.`,
-    )
-    setResult('correct')
+    continueLine(selectedChild, [...sgfNodePath, selectedChildIndex], learnerMoveResult.stones)
   }
 
   function playLegacyMove(point: BoardPoint) {
@@ -347,62 +405,45 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
 
     const isCorrect = currentLegacyStep.solutions.some((solution) => samePoint(solution, point))
 
-    if (!isCorrect) {
-      setFeedbackMessage(puzzle.failureMessage)
-      setResult('incorrect')
+    const moveResult = applyLearnerMove({ ...point, color: puzzle.toPlay }, isCorrect)
+    if (!moveResult) return
+
+    const reply = currentLegacyStep.opponentReply
+    function finishStep() {
+      if (!currentLegacyStep) return
+      if (currentStepIndex >= legacySteps.length - 1) {
+        setFeedbackMessage(puzzle.successMessage)
+        setResult('complete')
+        return
+      }
+      setFeedbackMessage(reply?.message
+        ? `${currentLegacyStep.successMessage} ${reply.message}`
+        : currentLegacyStep.successMessage)
+      setCurrentStepIndex(index => index + 1)
+    }
+
+    if (!reply) {
+      finishStep()
       return
     }
 
-    const moveResult = applyMove(boardStones, { ...point, color: puzzle.toPlay }, position.boardSize)
-
-    if (!moveResult.ok) {
-      setFeedbackMessage(moveResult.reason)
-      setResult('incorrect')
-      return
-    }
-
-    let nextStones = moveResult.stones
-
-    if (currentLegacyStep.opponentReply) {
-      const replyResult = applyMove(
-        nextStones,
-        {
-          x: currentLegacyStep.opponentReply.x,
-          y: currentLegacyStep.opponentReply.y,
-          color: currentLegacyStep.opponentReply.color ?? getOpponentColor(puzzle.toPlay),
-        },
-        position.boardSize,
-      )
-
-      if (!replyResult.ok) {
-        setFeedbackMessage(replyResult.reason)
+    const move = { x: reply.x, y: reply.y, color: reply.color ?? getOpponentColor(puzzle.toPlay) }
+    scheduleOpponentReply(move.color, () => {
+      const result = applyMove(moveResult.stones, move, position.boardSize)
+      if (!result.ok) {
+        setFeedbackMessage(result.reason)
         setResult('incorrect')
         return
       }
-
-      nextStones = replyResult.stones
-    }
-
-    const nextFeedback = currentLegacyStep.opponentReply?.message
-      ? `${currentLegacyStep.successMessage} ${currentLegacyStep.opponentReply.message}`
-      : currentLegacyStep.successMessage
-
-    setBoardStones(nextStones)
-    setFeedbackMessage(currentStepIndex >= legacySteps.length - 1 ? puzzle.successMessage : nextFeedback)
-
-    if (currentStepIndex >= legacySteps.length - 1) {
-      setResult('complete')
-      return
-    }
-
-    setResult('correct')
-    setCurrentStepIndex((index) => index + 1)
+      placeStone(result.stones, move, result.captured)
+      finishStep()
+    })
   }
 
   function handlePointClick(point: BoardPoint) {
-    if (stoneMap.has(pointKey(point)) || isComplete || isLoadingSgf || validationErrors.length > 0) return
+    if (displayPosition || replyTimer.current !== null || !isLearnerTurn ||
+        stoneMap.has(pointKey(point)) || validationErrors.length > 0) return
 
-    // Opponent replies resolve synchronously during this interaction.
     setHoveredPoint(null)
     setSelectedPoint(point)
     setFeedbackMessage(null)
@@ -422,11 +463,17 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
   }
 
   function resetPuzzle() {
+    stoneSound.cancel()
+    if (replyTimer.current !== null) clearTimeout(replyTimer.current)
+    replyTimer.current = null
+    setWaitingForReply(false)
+    setLastPlayedStone(null)
+    setOffTreeStone(null)
     setSelectedPoint(null)
     setHoveredPoint(null)
     setResult(null)
     setCurrentStepIndex(0)
-    setSgfNodePath([])
+    setSgfNodePath(openingPath)
     setIsCorrectBranch(true)
     setBoardStones(position.stones)
     setFeedbackMessage(null)
@@ -538,6 +585,19 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
             />
           ))}
 
+          {markedStone && (
+            <circle
+              data-last-move
+              {...getViewCoordinate(markedStone, viewport)}
+              r={lastMoveRingRadius}
+              fill="none"
+              stroke={markedStone.color === 'black' ? '#fff' : '#000'}
+              strokeWidth={lastMoveRingStrokeWidth}
+              aria-hidden="true"
+              pointerEvents="none"
+            />
+          )}
+
           {previewStone ? (
             <g
               key={pointKey(previewStone)}
@@ -558,6 +618,24 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
             />
           ))}
 
+          {incorrectMoveCenter && (
+            <g
+              data-incorrect-move
+              transform={`translate(${incorrectMoveCenter.cx + stoneRadius * 0.72} ${incorrectMoveCenter.cy - stoneRadius * 0.72}) scale(${stoneRadius * 1.5})`}
+              aria-hidden="true"
+              pointerEvents="none"
+            >
+              <circle r="0.36" fill="#9a504a" stroke={boardColor} strokeWidth="0.08" />
+              <path
+                d="M-.11 -.11 L.11 .11 M.11 -.11 L-.11 .11"
+                fill="none"
+                stroke="white"
+                strokeWidth="0.1"
+                strokeLinecap="round"
+              />
+            </g>
+          )}
+
           {selectedPoint && isPointInViewport(selectedPoint, viewport) ? (
             <circle
               {...getViewCoordinate(selectedPoint, viewport)}
@@ -577,7 +655,7 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
                 ? [currentSgfNode.children[0].move]
                 : []
               : currentLegacyStep?.solutions ?? []
-            const isSolution = result === 'incorrect' && expectedSolutions.some((solution) => samePoint(solution, point))
+            const isSolution = !offTreeStone && result === 'incorrect' && expectedSolutions.some((solution) => samePoint(solution, point))
             const { cx, cy } = getViewCoordinate(point, viewport)
 
             return (
@@ -631,11 +709,14 @@ function PuzzleBoard({ puzzle, displayPosition, displayViewport, showCropEdges =
           onClick={resetPuzzle}
           className="rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-700 transition hover:border-emerald-900/25 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-800"
         >
-          Reset puzzle
+          {offTreeStone ? 'Try again' : 'Reset puzzle'}
         </button>
         <p className="text-xs font-medium text-stone-500">
-          {isComplete ? 'Puzzle complete' : `${getStoneName(position.toPlay)} to play · ${currentStepLabel}`}
+          {offTreeStone ? 'Attempt ended' : waitingForReply ? 'Waiting for opponent' : isComplete ? 'Puzzle complete' : `${getStoneName(position.toPlay)} to play · ${currentStepLabel}`}
         </p>
+        {(!isSgfPuzzle || position.allMoves.length > 0) && (
+          <span className="ml-auto"><StoneSoundToggle /></span>
+        )}
       </div>
         </>
       )}
@@ -663,6 +744,7 @@ export function ArticleGoPuzzle({ example }: { example: ArticlePuzzle }) {
 
 function ArticleDiagram({ example }: { example: Extract<ArticlePuzzle, { kind: 'diagram' }> }) {
   const [index, setIndex] = useState(0)
+  const stoneSound = usePuzzleStoneSound(example)
   const { frames, position, puzzle } = example
   const viewport = useMemo(() => getAutoViewport({
     ...position,
@@ -672,14 +754,31 @@ function ArticleDiagram({ example }: { example: Extract<ArticlePuzzle, { kind: '
   const lastIndex = frames.length - 1
   const controlClass = 'min-h-11 rounded-lg border border-stone-300 bg-white px-3 font-semibold enabled:hover:border-emerald-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800'
 
+  function nextStep() {
+    if (index >= lastIndex) return
+    const previous = frames[index]
+    const next = frames[index + 1]
+    const move = next.lastMove
+    if (move &&
+        next.stones.some(stone => stone.color === move.color && samePoint(stone, move)) &&
+        !previous.stones.some(stone => stone.color === move.color && samePoint(stone, move))) {
+      stoneSound.play((next.capturedCount ?? 0) > 0)
+    }
+    setIndex(index + 1)
+  }
+
   return (
     <figure data-lesson-activity={lastIndex > 0 ? 'demonstration' : 'diagram'}>
-      <PuzzleBoard puzzle={puzzle} displayPosition={frames[index]} displayViewport={viewport} />
+      <PuzzleBoard puzzle={puzzle} displayPosition={frames[index]} displayViewport={viewport} showLastMove={lastIndex > 0} />
       {lastIndex > 0 && (
-        <div data-activity-controls className="flex items-center justify-between gap-2 text-sm text-stone-700">
-          <button type="button" className={controlClass} disabled={index === 0} onClick={() => setIndex(i => i - 1)}>Back</button>
+        <div data-activity-controls className="flex flex-wrap items-center justify-between gap-2 text-sm text-stone-700">
+          <button type="button" className={controlClass} disabled={index === 0} onClick={() => {
+            stoneSound.cancel()
+            setIndex(i => i - 1)
+          }}>Back</button>
           <span role="status">Step {index + 1} of {frames.length}</span>
-          <button type="button" className={controlClass} disabled={index === lastIndex} onClick={() => setIndex(i => i + 1)}>Next step</button>
+          <button type="button" className={controlClass} disabled={index === lastIndex} onClick={nextStep}>Next step</button>
+          <StoneSoundToggle />
         </div>
       )}
       {puzzle.description && <figcaption>{puzzle.description}</figcaption>}

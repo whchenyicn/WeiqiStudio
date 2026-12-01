@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { applyMove } from './goBoard'
 import {
-  getNodeMarkup, getNodeMove, isPointOnBoard, parseSgfCollection, parseSgfPuzzle,
+  getNodeMarkup, getNodeMove, getNodePass, isPointOnBoard, parseSgfCollection, parseSgfPuzzle,
   pointKey, sgfColorToStoneColor, sgfPointToBoardPoint, validatePuzzleDefinition,
   type GoPuzzleData, type ParsedSgfPuzzle, type PuzzleStone,
 } from './puzzles'
@@ -106,6 +106,7 @@ export function interpretArticlePuzzle(id: string, sgf: string): ArticlePuzzle {
   const frames: ParsedSgfPuzzle[] = []
   let stones: PuzzleStone[] = []
   let toPlay = initial.toPlay
+  let lastMove: ParsedSgfPuzzle['lastMove']
   for (const [index, node] of nodes.entries()) {
     const setup = new Map(stones.map(stone => [pointKey(stone), stone]))
     const edited = new Set<string>()
@@ -125,14 +126,17 @@ export function interpretArticlePuzzle(id: string, sgf: string): ArticlePuzzle {
     stones = [...setup.values()]
 
     const move = getNodeMove(node)
-    const pass = node.properties.B?.[0] === '' ? 'B' : node.properties.W?.[0] === '' ? 'W' : null
+    const pass = getNodePass(node)
+    let capturedCount = 0
     if (move) {
       const played = applyMove(stones, move, initial.boardSize)
       if (!played.ok) throw new Error(played.reason)
       stones = played.stones
+      capturedCount = played.captured.length
+      lastMove = move
       toPlay = move.color === 'black' ? 'white' : 'black'
     } else if (pass) {
-      toPlay = pass === 'B' ? 'white' : 'black'
+      toPlay = pass === 'black' ? 'white' : 'black'
     } else if (node.properties.B || node.properties.W) {
       throw new Error('Unsupported move in the example position.')
     }
@@ -145,7 +149,7 @@ export function interpretArticlePuzzle(id: string, sgf: string): ArticlePuzzle {
       throw new Error('Markup lies outside the board.')
     }
     frames.push({
-      boardSize: initial.boardSize, toPlay, stones, markup,
+      boardSize: initial.boardSize, toPlay, stones, markup, lastMove, capturedCount,
       root: { markup, children: [] }, allMoves: [], moves: [],
     })
   }
